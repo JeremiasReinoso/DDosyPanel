@@ -12,6 +12,9 @@ seguridad sobre sitios web propios o autorizados. 100 % Python en el backend
 - **Gestión de ataques DDoS**: detección simulada de eventos (SYN/UDP/ACK
   flood, amplificación DNS, HTTP flood, Slowloris), historial de mitigaciones
   y botón de mitigación manual.
+- **Prueba de carga autorizada**: solicitudes HTTP GET secuenciales a hosts
+  incluidos en una lista permitida, con máximo 50 solicitudes, una por segundo,
+  sin seguir redirecciones y con opción de detener el trabajo.
 - **Reglas de mitigación**: bloqueo de IP, bloqueo CIDR, rate-limit,
   desafío (JS/CAPTCHA) y bloqueo geográfico. En modo `iptables` aplican
   bloqueos reales en el firewall del host (requiere root); en modo `sim`
@@ -36,6 +39,20 @@ Variables de entorno:
 |-----------------|-----------|----------------------------------------------------|
 | `SHIELD_PORT`   | `8787`    | Puerto del panel                                   |
 | `MITIGATION_MODE` | `sim`   | `sim` = simulación segura · `iptables` = bloqueos reales |
+| `SHIELD_LOAD_TEST_ALLOWLIST` | *(vacío)* | Hosts adicionales autorizados para pruebas, separados por comas |
+
+Las pruebas de carga solo permiten `localhost`, `127.0.0.1` y `::1` de forma
+predeterminada. Para probar un entorno propio, agrega su hostname exacto a
+`SHIELD_LOAD_TEST_ALLOWLIST` (por ejemplo, `staging.midominio.com`). Cada prueba
+se limita a 50 solicitudes GET, secuenciales, con un intervalo mínimo de un
+segundo y timeout de 3 segundos; no se siguen redirecciones.
+
+En PowerShell, configura la lista antes de iniciar el servidor:
+
+```powershell
+$env:SHIELD_LOAD_TEST_ALLOWLIST = "staging.midominio.com"
+python main.py
+```
 
 ## Estructura
 
@@ -49,7 +66,10 @@ static/            Interfaz (index.html, styles.css, app.js)
 
 ## Alcance y ética
 
-Herramienta **exclusivamente defensiva**: no genera ni lanza tráfico de
-ataque. La auditoría web debe usarse únicamente sobre sitios propios o con
-autorización expresa por escrito. El escaneo de puertos se limita a un
-listado breve de puertos comunes con tiempos de espera cortos.
+Herramienta **exclusivamente defensiva**: los ataques del panel son eventos
+sintéticos; la prueba de carga es una comprobación HTTP de baja tasa y solo
+para hosts que el operador haya incluido expresamente en la lista permitida.
+Úsala únicamente sobre sistemas propios o con autorización expresa. La
+auditoría web debe usarse únicamente sobre sitios propios o autorizados. El
+escaneo de puertos se limita a un listado breve de puertos comunes con tiempos
+de espera cortos.
