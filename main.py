@@ -25,6 +25,13 @@ from pydantic import BaseModel, Field
 from core.traffic import TrafficEngine
 from core.mitigation import MitigationEngine
 from core.auditor import SecurityAuditor
+from core.load_test import (
+    MAX_REQUESTS,
+    REQUEST_INTERVAL,
+    LoadTestManager,
+    configured_hosts,
+    validate_target,
+)
 
 BASE_DIR = Path(__file__).parent
 STATIC_DIR = BASE_DIR / "static"
@@ -34,6 +41,7 @@ app = FastAPI(title="Hyperglass Shield", version="1.0.0")
 traffic = TrafficEngine()
 mitigation = MitigationEngine(mode=os.getenv("MITIGATION_MODE", "sim"))
 auditor = SecurityAuditor()
+load_tests = LoadTestManager(configured_hosts())
 
 
 # ---------------------------------------------------------------- modelos API
@@ -48,6 +56,12 @@ class RuleIn(BaseModel):
 class AuditIn(BaseModel):
     url: str = Field(..., min_length=4, max_length=300)
     ports: bool = Field(default=True)
+
+
+class LoadTestIn(BaseModel):
+    url: str = Field(..., min_length=8, max_length=500)
+    requests: int = Field(..., ge=1, le=MAX_REQUESTS)
+    authorized: bool
 
 
 # ---------------------------------------------------------------- rutas web
@@ -86,6 +100,44 @@ def get_traffic(points: int = 90):
 @app.get("/api/attacks")
 def attacks():
     return {"active": mitigation.active_attacks(), "history": mitigation.history()}
+
+
+@app.get("/api/load-test/config")
+def load_test_config():
+    return {
+        "allowed_hosts": sorted(load_tests.allowed_hosts),
+        "max_requests": MAX_REQUESTS,
+        "requests_per_second": 1 / REQUEST_INTERVAL,
+    }
+
+
+@app.post("/api/load-test")
+async def start_load_test(payload: LoadTestIn):
+    if not payload.authorized:
+        raise HTTPException(400, "Confirma que tienes autorización para probar este host.")
+    try:
+        target = validate_target(payload.url, load_tests.allowed_hosts)
+        return {"ok": True, "job": load_tests.start(target, payload.requests)}
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(409, str(exc))
+
+
+@app.get("/api/load-test/{job_id}")
+def load_test_status(job_id: str):
+    job = load_tests.get(job_id)
+    if not job:
+        raise HTTPException(404, "Prueba de carga no encontrada.")
+    return {"job": job}
+
+
+@app.post("/api/load-test/{job_id}/stop")
+async def stop_load_test(job_id: str):
+    job = await load_tests.stop(job_id)
+    if not job:
+        raise HTTPException(404, "Prueba de carga no encontrada.")
+    return {"job": job}
 
 
 @app.post("/api/attacks/simulate")
@@ -162,6 +214,11 @@ async def startup():
         kind="UDP Flood", layer="L3/L4", target="203.0.113.10",
         source="185.220.101.4", gbps=12.4, mpps=1.8, intensity=1.15,
     )
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    await load_tests.shutdown()
 
 
 if __name__ == "__main__":
