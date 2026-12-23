@@ -8,6 +8,7 @@ const state = {
   route: "panel",
   overview: null,
   traffic: null,
+  loadTestJob: null,
 };
 
 /* --------------------------------------------------------------- utilidades */
@@ -253,6 +254,85 @@ function initSimulate() {
   };
 }
 
+function renderLoadTestJob(job) {
+  const progress = $("#loadTestProgress");
+  const stop = $("#loadTestStop");
+  if (!job) {
+    progress.classList.add("hidden");
+    $("#loadTestSummary").textContent = "";
+    $("#loadTestStart").disabled = false;
+    return;
+  }
+
+  progress.classList.remove("hidden");
+  $("#loadTestSummary").textContent =
+    `${job.status} · ${job.attempted}/${job.requested} solicitudes · ` +
+    `${job.responses} respuestas · ${job.errors} errores` +
+    (job.last_status ? ` · último HTTP ${job.last_status}` : "") +
+    (job.last_error ? ` · ${job.last_error}` : "");
+  const running = job.status === "running";
+  stop.classList.toggle("hidden", !running);
+  $("#loadTestStart").disabled = running;
+  if (!running) state.loadTestJob = null;
+}
+
+async function refreshLoadTest() {
+  if (!state.loadTestJob) return;
+  try {
+    const data = await api(`/api/load-test/${state.loadTestJob.id}`);
+    renderLoadTestJob(data.job);
+  } catch (e) {
+    toast(e.message, "err");
+    state.loadTestJob = null;
+    renderLoadTestJob(null);
+  }
+}
+
+function initLoadTest() {
+  api("/api/load-test/config").then(config => {
+    $("#loadTestTargets").textContent = config.allowed_hosts.join(", ");
+    $("#loadTestRequests").max = config.max_requests;
+  }).catch(e => {
+    $("#loadTestTargets").textContent = "No disponible";
+    toast(e.message, "err");
+  });
+
+  $("#loadTestForm").onsubmit = async e => {
+    e.preventDefault();
+    const button = $("#loadTestStart");
+    button.disabled = true;
+    try {
+      const data = await api("/api/load-test", {
+        method: "POST",
+        body: JSON.stringify({
+          url: $("#loadTestUrl").value.trim(),
+          requests: Number($("#loadTestRequests").value),
+          authorized: $("#loadTestAuthorized").checked,
+        }),
+      });
+      state.loadTestJob = data.job;
+      renderLoadTestJob(data.job);
+    } catch (err) {
+      button.disabled = false;
+      toast(err.message, "err");
+    }
+  };
+
+  $("#loadTestStop").onclick = async () => {
+    if (!state.loadTestJob) return;
+    $("#loadTestStop").disabled = true;
+    try {
+      const data = await api(`/api/load-test/${state.loadTestJob.id}/stop`, { method: "POST" });
+      renderLoadTestJob(data.job);
+      toast("Prueba detenida", "ok");
+    } catch (err) {
+      toast(err.message, "err");
+    } finally {
+      $("#loadTestStop").disabled = false;
+    }
+  };
+}
+
 function initRuleForm() {
   const typeSel = $("#ruleType");
   typeSel.onchange = () => $("#rateWrap").classList.toggle("hidden", typeSel.value !== "rate_limit");
@@ -381,12 +461,14 @@ document.addEventListener("DOMContentLoaded", () => {
   chart.init();
   initRuleForm();
   initSimulate();
+  initLoadTest();
   initAuditForm();
   refreshOverview();
   refreshTraffic();
   refreshAuditHistory();
   setInterval(refreshOverview, 2500);
   setInterval(refreshTraffic, 1200);
+  setInterval(refreshLoadTest, 1000);
   setInterval(() => { if (state.route === "ataques") refreshAttacks(); }, 2500);
   setInterval(() => { if (state.route === "reglas") refreshRules(); }, 4000);
   setInterval(tickClock, 1000);
