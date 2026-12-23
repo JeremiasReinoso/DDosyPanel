@@ -111,6 +111,33 @@
 
     <!-- ============ ATAQUES ============ -->
     <section class="view" id="view-ataques">
+      <div class="card">
+        <div class="card-head"><h2>Prueba de carga autorizada</h2></div>
+        <p class="dim" style="margin-bottom:14px">
+          Envía solicitudes HTTP GET secuenciales, como máximo 1 por segundo y 50 por prueba.
+          Solo se permiten hosts autorizados en la configuración del servidor; no es un ataque DDoS.
+        </p>
+        <form id="loadTestForm" class="rule-form">
+          <label>URL del entorno autorizado
+            <input id="loadTestUrl" type="url" required maxlength="500" placeholder="http://localhost:8000/health">
+          </label>
+          <label>Cantidad de solicitudes (máximo 50)
+            <input id="loadTestRequests" type="number" min="1" max="50" value="10" required>
+          </label>
+          <label class="check">
+            <input id="loadTestAuthorized" type="checkbox" required>
+            Confirmo que soy responsable del sistema o tengo autorización para probarlo
+          </label>
+          <button type="submit" class="btn primary" id="loadTestStart">Iniciar prueba</button>
+        </form>
+        <div class="stat-sub mono" style="margin-top:12px">
+          Hosts permitidos por el servidor: <span id="loadTestTargets">cargando…</span>
+        </div>
+        <div id="loadTestProgress" class="audit-progress hidden">
+          <span id="loadTestSummary"></span>
+          <button type="button" class="btn small danger" id="loadTestStop">Detener</button>
+        </div>
+      </div>
       <div class="two-col">
         <div class="card">
           <div class="card-head"><h2>Activos ahora</h2><button class="btn small" id="btnSimulate">Simular ataque</button></div>
